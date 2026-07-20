@@ -12,6 +12,9 @@ box-shadow:0 12px 40px rgba(0,0,0,.25);text-align:center;}
 .big{font-size:56px;line-height:1;margin-bottom:12px;}
 h1{font-size:22px;margin:0 0 6px;color:#111;}
 .sub{color:#555;font-size:15px;margin:2px 0;}
+.title{font-weight:600;color:#065f73;font-size:16px;margin:14px 0 4px;word-break:break-word;white-space:pre-wrap;}
+.heads{display:inline-block;background:#e6f6f5;color:#0b7d7b;font-weight:700;border-radius:999px;
+padding:6px 16px;margin-top:14px;font-size:15px;}
 .spin{width:44px;height:44px;border:5px solid #d8eeee;border-top-color:#0ea5a3;border-radius:50%;
 margin:0 auto 14px;animation:r 1s linear infinite;}
 @keyframes r{to{transform:rotate(360deg)}}
@@ -34,26 +37,22 @@ var LIFF_ID = "2010768223-76i0H33C";
 var EXEC_URL = "https://script.google.com/macros/s/AKfycbzlFPvKKdRRiiMN5Tug_Vj2mRDfVXbO498Fhl-PxwVT6-h6cRJ4Jg3fdW7uNBeWSHMBQw/exec";
 // ==============================
 
+var liffReady = false;
+
 function show(h){document.getElementById("card").innerHTML=h;}
 function esc(s){return String(s||"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
 function fail(e){
   var m = e && e.message ? e.message : String(e);
-  show('<div class="big">\u26A0\uFE0F</div><h1>\u767C\u751F\u932F\u8AA4</h1>'+
+  show('<div class="big">⚠️</div><h1>發生錯誤</h1>'+
        '<div class="sub">Something went wrong</div><div class="err">'+esc(m)+'</div>'+
-       '<button onclick="closeMe()">\u95DC\u9589 Close</button>');
+       '<button onclick="closeMe()">關閉 Close</button>');
 }
-var liffReady=false;
 function closeMe(){
-  if(liffReady){ try{liff.closeWindow();return;}catch(e){} }
-  // init not done yet (or failed) - try init then close, then hard fallbacks
-  try{
-    liff.init({liffId:LIFF_ID}).then(function(){ try{liff.closeWindow();}catch(e){ hardClose(); } })
-      .catch(hardClose);
-  }catch(e){ hardClose(); }
+  if(liffReady){ try{ liff.closeWindow(); return; }catch(e){} }
+  try{ window.close(); }catch(e){}
+  try{ location.href = "line://nv/chat"; }catch(e){}
 }
-function hardClose(){ try{window.close();}catch(e){} try{location.href="line://nv/chat";}catch(e){} }
 
-// Get rsvp/eid from ?query or from liff.state
 function getParams(){
   function parse(qs){
     var out={};
@@ -72,32 +71,73 @@ function getParams(){
   return p;
 }
 
-// Never spin forever
+// JSONP: load the record URL as a <script>; Apps Script replies rsvpDone({...})
+// Optimistic card: shown instantly after identity, before the server replies
+function showOptimistic(action, name){
+  var extra = {going:"",plus1:" (+1)",plus2:" (+2)",plus3:" (+3)"}[action] || "";
+  if(action === "cancel"){
+    show('<div class="big">❌</div><h1>已取消報名</h1>'+
+         '<div class="sub">Your RSVP was cancelled'+(name?", "+esc(name):"")+'</div>'+
+         '<div class="sub" id="headline" style="margin-top:14px;color:#999;">同步中… syncing…</div>'+
+         '<br><button onclick="closeMe()">關閉 Close</button>');
+  } else {
+    show('<div class="big">✅</div><h1>報名成功'+extra+'</h1>'+
+         '<div class="sub">Registered'+(name?", "+esc(name):"")+'!</div>'+
+         '<div class="sub" id="headline" style="margin-top:14px;color:#999;">同步中… syncing…</div>'+
+         '<br><button onclick="closeMe()">關閉 Close</button>');
+  }
+}
+
+// Server failed AFTER we showed success - walk it back honestly
+function showRecordFail(){
+  show('<div class="big">⚠️</div><h1>報名未完成</h1>'+
+       '<div class="sub">連線問題,剛才的報名沒有成功。<br>請關閉後再點一次按鈕。</div>'+
+       '<div class="sub">Connection problem - your RSVP was NOT saved.<br>Please close and tap the button again.</div>'+
+       '<br><button onclick="closeMe()">關閉 Close</button>');
+}
+
+function rsvpDone(r){
+  clearTimeout(watchdog);
+  if(!r || !r.ok){
+    showRecordFail();
+    return;
+  }
+  // Fill in the live details on the already-visible card
+  var hl = document.getElementById("headline");
+  var details = '<div class="title">'+esc(r.title)+'</div>'+
+       (r.when?'<div class="sub">📅 '+esc(r.when)+'</div>':'')+
+       '<div class="heads">👥 目前 '+r.heads+' 人參加 going</div>';
+  if(hl){ hl.outerHTML = details; }
+}
+
 var watchdog = setTimeout(function(){
   fail("Timeout - please close and tap the button again.");
-}, 15000);
+}, 20000);
 
 (function(){
   var p = getParams();
   if(!p.rsvp || !p.eid){
     clearTimeout(watchdog);
-    show('<div class="big">\uD83D\uDC4B</div><h1>RSVP</h1>'+
-         '<div class="sub">\u8ACB\u5F9E\u7FA4\u7D44\u6D3B\u52D5\u5361\u9EDE\u9078\u6309\u9215<br>Please tap a button on an event card.</div>');
+    show('<div class="big">👋</div><h1>RSVP</h1>'+
+         '<div class="sub">請從群組活動卡點選按鈕<br>Please tap a button on an event card.</div>');
     return;
   }
   liff.init({ liffId: LIFF_ID }).then(function(){
-    liffReady=true;
+    liffReady = true;
     if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return; }
     return liff.getProfile().then(function(prof){
-      clearTimeout(watchdog);
-      // Hand off to Apps Script: it records the RSVP and renders the result page
-      var url = EXEC_URL +
-        "?record=1" +
+      // OPTIMISTIC: show success right away (server almost always succeeds),
+      // then fill in the live headcount when the reply arrives.
+      showOptimistic(p.rsvp, prof.displayName || "");
+      var s = document.createElement("script");
+      s.src = EXEC_URL +
+        "?record=1&cb=rsvpDone" +
         "&rsvp=" + encodeURIComponent(p.rsvp) +
         "&eid="  + encodeURIComponent(p.eid) +
         "&uid="  + encodeURIComponent(prof.userId) +
         "&name=" + encodeURIComponent(prof.displayName || "");
-      location.replace(url);
+      s.onerror = function(){ clearTimeout(watchdog); showRecordFail(); };
+      document.body.appendChild(s);
     });
   }).catch(function(e){ clearTimeout(watchdog); fail(e); });
 })();
