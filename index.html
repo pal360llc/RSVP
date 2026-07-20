@@ -23,8 +23,8 @@ padding:12px 34px;font-size:16px;font-weight:600;}
 <body>
 <div class="card" id="card">
   <div class="spin"></div>
-  <h1>&#34381;&#29702;&#20013;&#8230;</h1>
-  <div class="sub">Processing&#8230;</div>
+  <h1>處理中…</h1>
+  <div class="sub">Processing…</div>
 </div>
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -42,7 +42,16 @@ function fail(e){
        '<div class="sub">Something went wrong</div><div class="err">'+esc(m)+'</div>'+
        '<button onclick="closeMe()">\u95DC\u9589 Close</button>');
 }
-function closeMe(){try{liff.closeWindow();}catch(e){try{window.close();}catch(e2){}}}
+var liffReady=false;
+function closeMe(){
+  if(liffReady){ try{liff.closeWindow();return;}catch(e){} }
+  // init not done yet (or failed) - try init then close, then hard fallbacks
+  try{
+    liff.init({liffId:LIFF_ID}).then(function(){ try{liff.closeWindow();}catch(e){ hardClose(); } })
+      .catch(hardClose);
+  }catch(e){ hardClose(); }
+}
+function hardClose(){ try{window.close();}catch(e){} try{location.href="line://nv/chat";}catch(e){} }
 
 // Get rsvp/eid from ?query or from liff.state
 function getParams(){
@@ -77,6 +86,7 @@ var watchdog = setTimeout(function(){
     return;
   }
   liff.init({ liffId: LIFF_ID }).then(function(){
+    liffReady=true;
     if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return; }
     return liff.getProfile().then(function(prof){
       clearTimeout(watchdog);
