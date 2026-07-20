@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSVP</title>
+<style>
+body{margin:0;font-family:-apple-system,"Helvetica Neue","PingFang TC","Microsoft JhengHei",sans-serif;
+background:linear-gradient(160deg,#0ea5a3,#065f73);min-height:100vh;display:flex;align-items:center;justify-content:center;}
+.card{background:#fff;border-radius:20px;padding:36px 28px;margin:20px;max-width:340px;width:100%;
+box-shadow:0 12px 40px rgba(0,0,0,.25);text-align:center;}
+.big{font-size:56px;line-height:1;margin-bottom:12px;}
+h1{font-size:22px;margin:0 0 6px;color:#111;}
+.sub{color:#555;font-size:15px;margin:2px 0;}
+.spin{width:44px;height:44px;border:5px solid #d8eeee;border-top-color:#0ea5a3;border-radius:50%;
+margin:0 auto 14px;animation:r 1s linear infinite;}
+@keyframes r{to{transform:rotate(360deg)}}
+.err{color:#b3261e;font-size:13px;margin-top:8px;word-break:break-all;}
+button{margin-top:22px;background:#0ea5a3;color:#fff;border:none;border-radius:12px;
+padding:12px 34px;font-size:16px;font-weight:600;}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="spin"></div>
+  <h1>&#34381;&#29702;&#20013;&#8230;</h1>
+  <div class="sub">Processing&#8230;</div>
+</div>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// ==== CONFIG - your values ====
+var LIFF_ID = "2010768223-76i0H33C";
+var EXEC_URL = "https://script.google.com/macros/s/AKfycbzlFPvKKdRRiiMN5Tug_Vj2mRDfVXbO498Fhl-PxwVT6-h6cRJ4Jg3fdW7uNBeWSHMBQw/exec";
+// ==============================
+
+function show(h){document.getElementById("card").innerHTML=h;}
+function esc(s){return String(s||"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+function fail(e){
+  var m = e && e.message ? e.message : String(e);
+  show('<div class="big">\u26A0\uFE0F</div><h1>\u767C\u751F\u932F\u8AA4</h1>'+
+       '<div class="sub">Something went wrong</div><div class="err">'+esc(m)+'</div>'+
+       '<button onclick="closeMe()">\u95DC\u9589 Close</button>');
+}
+function closeMe(){try{liff.closeWindow();}catch(e){try{window.close();}catch(e2){}}}
+
+// Get rsvp/eid from ?query or from liff.state
+function getParams(){
+  function parse(qs){
+    var out={};
+    qs.replace(/^[?#]/,"").split("&").forEach(function(p){
+      var kv=p.split("=");
+      if(kv.length===2) out[decodeURIComponent(kv[0])]=decodeURIComponent(kv[1]);
+    });
+    return out;
+  }
+  var p = parse(location.search||"");
+  if(p["liff.state"]){
+    var inner = parse(p["liff.state"]);
+    if(inner.rsvp) p.rsvp = inner.rsvp;
+    if(inner.eid) p.eid = inner.eid;
+  }
+  return p;
+}
+
+// Never spin forever
+var watchdog = setTimeout(function(){
+  fail("Timeout - please close and tap the button again.");
+}, 15000);
+
+(function(){
+  var p = getParams();
+  if(!p.rsvp || !p.eid){
+    clearTimeout(watchdog);
+    show('<div class="big">\uD83D\uDC4B</div><h1>RSVP</h1>'+
+         '<div class="sub">\u8ACB\u5F9E\u7FA4\u7D44\u6D3B\u52D5\u5361\u9EDE\u9078\u6309\u9215<br>Please tap a button on an event card.</div>');
+    return;
+  }
+  liff.init({ liffId: LIFF_ID }).then(function(){
+    if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return; }
+    return liff.getProfile().then(function(prof){
+      clearTimeout(watchdog);
+      // Hand off to Apps Script: it records the RSVP and renders the result page
+      var url = EXEC_URL +
+        "?record=1" +
+        "&rsvp=" + encodeURIComponent(p.rsvp) +
+        "&eid="  + encodeURIComponent(p.eid) +
+        "&uid="  + encodeURIComponent(prof.userId) +
+        "&name=" + encodeURIComponent(prof.displayName || "");
+      location.replace(url);
+    });
+  }).catch(function(e){ clearTimeout(watchdog); fail(e); });
+})();
+</script>
+</body>
+</html>
